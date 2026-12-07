@@ -1,0 +1,46 @@
+services:
+  financing-db:
+    image: postgres:16-alpine
+    container_name: uts-financing-db
+    environment:
+      POSTGRES_DB: financing_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_root_password
+    volumes:
+      - financing_pgdata:/var/lib/postgresql/data
+      - ./services/financing-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d financing_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - bank_net
+
+  financing-service:
+    build: ./services/financing-service
+    container_name: uts-financing-service
+    environment:
+      PORT: "8083"
+      NODE_IP: "100.83.153.96"
+      DB_HOST: financing-db
+      DB_PORT: "5432"
+      DB_USER: bank_app_user
+      DB_PASSWORD: bank_app_pass
+      DB_NAME: financing_db
+      ACCOUNT_SERVICE_URL: http://100.73.190.30:8081
+      NATS_URL: nats://100.73.190.30:4222
+    ports:
+      - "8083:8083"
+    depends_on:
+      financing-db:
+        condition: service_healthy
+    networks:
+      - bank_net
+
+volumes:
+  financing_pgdata:
+
+networks:
+  bank_net:
+    driver: bridge

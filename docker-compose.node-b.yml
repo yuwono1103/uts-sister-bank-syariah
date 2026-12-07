@@ -1,0 +1,85 @@
+services:
+  transaction-db:
+    image: postgres:16-alpine
+    container_name: uts-transaction-db
+    environment:
+      POSTGRES_DB: transaction_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_root_password
+    volumes:
+      - transaction_pgdata:/var/lib/postgresql/data
+      - ./services/transaction-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d transaction_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - bank_net
+
+  transaction-service:
+    build: ./services/transaction-service
+    container_name: uts-transaction-service
+    environment:
+      PORT: "8082"
+      NODE_IP: "100.78.127.102"
+      DB_HOST: transaction-db
+      DB_PORT: "5432"
+      DB_USER: bank_app_user
+      DB_PASSWORD: bank_app_pass
+      DB_NAME: transaction_db
+      ACCOUNT_SERVICE_URL: http://100.73.190.30:8081
+      NATS_URL: nats://100.73.190.30:4222
+    ports:
+      - "8082:8082"
+    depends_on:
+      transaction-db:
+        condition: service_healthy
+    networks:
+      - bank_net
+
+  notification-db:
+    image: postgres:16-alpine
+    container_name: uts-notification-db
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_root_password
+    volumes:
+      - notification_pgdata:/var/lib/postgresql/data
+      - ./services/notification-statement-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notification_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - bank_net
+
+  notification-statement-service:
+    build: ./services/notification-statement-service
+    container_name: uts-notification-service
+    environment:
+      PORT: "8084"
+      NODE_IP: "100.78.127.102"
+      DB_HOST: notification-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres_root_password
+      DB_NAME: notification_db
+      NATS_URL: nats://100.73.190.30:4222
+    ports:
+      - "8084:8084"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+    networks:
+      - bank_net
+
+volumes:
+  transaction_pgdata:
+  notification_pgdata:
+
+networks:
+  bank_net:
+    driver: bridge
